@@ -343,9 +343,11 @@ class _UnlockScreenState extends State<UnlockScreen> with SingleTickerProviderSt
                     children: [
                       const Icon(Icons.shield_outlined, size: 14, color: Color(0x8CFFFFFF)),
                       const SizedBox(width: 6),
-                      Text(
-                        'Encrypted on this device with AES-256-GCM',
-                        style: GoogleFonts.inter(fontSize: 12, color: const Color(0x8CFFFFFF)),
+                      Flexible(
+                        child: Text(
+                          'Encrypted on this device with AES-256-GCM',
+                          style: GoogleFonts.inter(fontSize: 12, color: const Color(0x8CFFFFFF)),
+                        ),
                       ),
                     ],
                   ),

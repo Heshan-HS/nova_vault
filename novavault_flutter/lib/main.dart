@@ -90,6 +90,36 @@ class NovaVaultRoot extends StatefulWidget {
 
 class _NovaVaultRootState extends State<NovaVaultRoot> {
   final _vaultService = VaultService();
+  bool _wasFullScreen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _vaultService.addListener(_closeWindowsOnTop);
+  }
+
+  @override
+  void dispose() {
+    _vaultService.removeListener(_closeWindowsOnTop);
+    super.dispose();
+  }
+
+  /// The lock and the recovery code use the whole screen. An open window, such as Settings,
+  /// would hide them, so it closes first.
+  void _closeWindowsOnTop() {
+    final fullScreen = !_vaultService.securitySetupDone ||
+        _vaultService.isLocked ||
+        _vaultService.isWaitingForKey ||
+        _vaultService.recoveryCodeToShow != null;
+    if (fullScreen && !_wasFullScreen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+    _wasFullScreen = fullScreen;
+  }
+
 
   void _openGeneratorModal(NovaTheme theme) {
     showDialog(

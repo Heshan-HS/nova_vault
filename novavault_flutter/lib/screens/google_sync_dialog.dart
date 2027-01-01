@@ -40,7 +40,8 @@ class _GoogleSyncDialogState extends State<GoogleSyncDialog> {
       if (success) {
         final email = _authService.userEmail;
         final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
+        // It is closed already when the vault of this account asks for its password.
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
         messenger.showSnackBar(
           SnackBar(
             content: Text('Connected as $email. ${_authService.syncStatus}'),

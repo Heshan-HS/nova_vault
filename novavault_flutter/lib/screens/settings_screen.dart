@@ -26,20 +26,28 @@ class SettingsScreen extends StatelessWidget {
   void _showChangeMasterPassword(BuildContext context) {
     final vault = VaultService();
     final hasExisting = !vault.canReplacePassword;
+    final hasPassword = vault.hasMasterPassword;
     final oldController = TextEditingController();
     final newController = TextEditingController();
     final confirmController = TextEditingController();
+    // Messages appear in the window itself. Below it, nobody would see them.
+    String? error;
+    var busy = false, saved = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (_) => StatefulBuilder(builder: (ctx, setState) => AlertDialog(
         backgroundColor: theme.isDark ? const Color(0xFF07183E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: theme.cardBorder)),
-        title: Text(vault.hasMasterPassword ? 'Change Master Password' : 'Set Master Password',
+        title: Text(saved ? 'Master password saved' : (hasPassword ? 'Change Master Password' : 'Set Master Password'),
             style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: theme.text)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: saved ? [
+            Text('NovaVault asks for it the next time it opens. Your other devices take it after they sync.',
+                style: GoogleFonts.inter(fontSize: 13, color: theme.text)),
+          ] : [
             if (hasExisting) ...[
               TextField(
                 controller: oldController,
@@ -77,34 +85,50 @@ class SettingsScreen extends StatelessWidget {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: theme.inputBorder)),
               ),
             ),
+            const SizedBox(height: 10),
+            Text(error ?? 'At least ${VaultService.minPasswordLength} characters. A few unrelated words work well.',
+                style: GoogleFonts.inter(fontSize: 12, color: error == null ? theme.muted : NovaTokens.dangerRed)),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('Cancel', style: GoogleFonts.inter(color: theme.muted))),
+        actions: saved ? [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('Close', style: GoogleFonts.inter(color: theme.accent))),
+        ] : [
+          TextButton(onPressed: busy ? null : () => Navigator.of(ctx).pop(), child: Text('Cancel', style: GoogleFonts.inter(color: theme.muted))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: NovaTokens.royal700),
-            onPressed: () async {
+            onPressed: busy ? null : () async {
               if (!VaultService.isStrongEnough(newController.text)) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Use at least ${VaultService.minPasswordLength} characters')));
+                setState(() => error = 'Too short. Use at least ${VaultService.minPasswordLength} characters.');
                 return;
               }
               if (newController.text != confirmController.text) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
+                setState(() => error = 'The two new passwords are not the same.');
                 return;
               }
-              final ok = await VaultService().changeMasterPassword(oldController.text, newController.text);
-              if (context.mounted) {
-                Navigator.of(ctx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(ok ? 'Master password updated successfully!' : 'Incorrect current password')),
-                );
+              setState(() {
+                busy = true;
+                error = null;
+              });
+              var ok = false;
+              String? problem;
+              try {
+                ok = await vault.changeMasterPassword(oldController.text, newController.text);
+                if (!ok) problem = 'The current password is not right.';
+              } catch (_) {
+                problem = 'The password could not be saved. Try again.';
               }
+              if (!ctx.mounted) return;
+              setState(() {
+                busy = false;
+                saved = ok;
+                error = problem;
+              });
             },
-            child: Text('Update', style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600)),
+            child: Text(busy ? 'Saving...' : 'Save password',
+                style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.w600)),
           ),
         ],
-      ),
+      )),
     );
   }
 
