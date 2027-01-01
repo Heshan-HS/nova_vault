@@ -44,8 +44,8 @@ Pre-built installers and APKs are published on the [**Releases**](https://github
 
 | Platform | Package | Direct Download |
 | :--- | :--- | :--- |
-| **Windows (x64)** | `NovaVault-v1.0.3-Setup.exe` | [Download Windows Installer](https://github.com/Heshan-HS/nova_vault/releases/download/v1.0.3/NovaVault-v1.0.3-Setup.exe) |
-| **Android** | `NovaVault-v1.0.3-Android.apk` | [Download Android APK](https://github.com/Heshan-HS/nova_vault/releases/download/v1.0.3/NovaVault-v1.0.3-Android.apk) |
+| **Windows (x64)** | `NovaVault-v1.1.0-Setup.exe` | [Download Windows Installer](https://github.com/Heshan-HS/nova_vault/releases/download/v1.1.0/NovaVault-v1.1.0-Setup.exe) |
+| **Android** | `NovaVault-v1.1.0-Android.apk` | [Download Android APK](https://github.com/Heshan-HS/nova_vault/releases/download/v1.1.0/NovaVault-v1.1.0-Android.apk) |
 
 > **Tip:** Both platforms sync automatically with the same Google account — sign in with Google on Windows and Android to keep your vault in sync.
 
