@@ -459,6 +459,10 @@ class AuthSyncService extends ChangeNotifier {
 
   static const _files = 'https://www.googleapis.com/drive/v3/files';
   static const _uploads = 'https://www.googleapis.com/upload/drive/v3/files';
+  /// Set while Drive may hold older versions that are readable, or open with an old lock.
+  static String oldVersionsKey(String email) =>
+      'nv_drive_has_plain_text_${email.trim().toLowerCase()}';
+
   String _pref(String name) => 'nv_${name}_${_userEmail.trim().toLowerCase()}';
 
   void _stop(String status) {
@@ -506,7 +510,7 @@ class AuthSyncService extends ChangeNotifier {
         } else if (_isPlainList(down.body)) {
           // Versions up to 1.0.3 saved readable text. Take it over once. After that such a
           // file did not come from this app, so its items are ignored and it is replaced.
-          await prefs.setBool(_pref('drive_has_plain_text'), true);
+          await prefs.setBool(oldVersionsKey(_userEmail), true);
           if (!(prefs.getBool(_pref('drive_encrypted')) ?? false) && down.body.isNotEmpty) {
             theirs = [
               for (final e in jsonDecode(down.body) as List)
@@ -577,10 +581,11 @@ class AuthSyncService extends ChangeNotifier {
       }
       await vault.markSynced(edits);
 
-      // 5. Drive keeps older versions of a file for weeks. Remove the readable ones.
-      final clean = !(prefs.getBool(_pref('drive_has_plain_text')) ?? false) ||
+      // 5. Drive keeps older versions of a file for weeks. Remove the ones that are readable
+      // or open with an old password or code.
+      final clean = !(prefs.getBool(oldVersionsKey(_userEmail)) ?? false) ||
           await _removeOldVersions();
-      if (clean) await prefs.remove(_pref('drive_has_plain_text'));
+      if (clean) await prefs.remove(oldVersionsKey(_userEmail));
 
       _lastSyncTime = DateTime.now();
       await prefs.setString('nv_last_sync', _lastSyncTime.toIso8601String());

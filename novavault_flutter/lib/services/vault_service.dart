@@ -922,6 +922,7 @@ class VaultService extends ChangeNotifier {
     _openedByCode = false;
     _updateHasPassword(await SharedPreferences.getInstance());
     if (!_lockEnabled) await _changeLock(true, _biometricEnabled);
+    await _replaceOldLocks();
     await _saveToStorage();
     notifyListeners();
     return true;
@@ -930,8 +931,28 @@ class VaultService extends ChangeNotifier {
   /// The older code stops working.
   Future<void> newRecoveryCode() async {
     await _makeRecoveryCode();
+    await _replaceOldLocks();
     await _saveToStorage();
     notifyListeners();
+  }
+
+  /// An old password or code must not open any copy that is left: the vaults of other
+  /// accounts on this device, or the older versions that Google Drive keeps.
+  Future<void> _replaceOldLocks() async {
+    final header = _header!, key = _key!;
+    final prefs = await SharedPreferences.getInstance();
+    for (final name in prefs.getKeys().where((k) => k.startsWith('nv_vault2_')).toList()) {
+      final scope = name.substring('nv_vault2_'.length);
+      if (scope != _local) await prefs.setBool(AuthSyncService.oldVersionsKey(scope), true);
+      if (scope == _scope) continue;
+      final saved = SealedVault.decode(prefs.getString(name)!);
+      if (saved.header.id != header.id) continue;
+      final sealed = await SealedVault.seal(header, key, await saved.open(key));
+      if (!await prefs.setString(name, sealed.encode())) {
+        throw StateError('The vault could not be saved');
+      }
+      if (scope != _local) await prefs.setBool('nv_pending_sync_$scope', true);
+    }
   }
 
   Future<void> _makeRecoveryCode() async {

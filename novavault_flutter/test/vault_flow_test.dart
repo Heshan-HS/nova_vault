@@ -466,6 +466,41 @@ void main() {
       expect(ids(), ['a']);
     });
 
+    test('an old password or code opens no copy that is left', () async {
+      await start({
+        ...account,
+        'nv_security_setup_done': true,
+        'nv_master_password': master,
+        'nv_vault_items_sample@example.com': plain(['a']),
+        'nv_vault_items_other@example.com': plain(['x']),
+      });
+      await vault.unlock(master);
+      final oldCode = vault.recoveryCodeToShow!;
+      await vault.recoveryCodeSaved();
+      await settle();
+      await vault.newRecoveryCode();
+      final newCode = vault.recoveryCodeToShow!;
+      await vault.recoveryCodeSaved();
+      await vault.changeMasterPassword(master, 'another long one');
+      await settle();
+      final p = await SharedPreferences.getInstance();
+      final copies = [
+        for (final k in p.getKeys())
+          if (k.startsWith('nv_vault2_')) p.getString(k)!,
+        ...drive.versions!.where((v) => v.isNotEmpty),
+      ];
+      expect(copies.length, 3);
+      for (final c in copies) {
+        final h = SealedVault.decode(c).header;
+        await expectLater(
+            h.unlock(SlotKind.recovery, oldCode), throwsA(isA<CannotOpenVault>()));
+        await expectLater(h.unlock(SlotKind.password, master), throwsA(isA<CannotOpenVault>()));
+        await h.unlock(SlotKind.recovery, newCode);
+      }
+      await vault.loadForUser('other@example.com');
+      expect(ids(), ['x']);
+    });
+
     test('a change made during an upload is sent too', () async {
       await start(account);
       await setup();
