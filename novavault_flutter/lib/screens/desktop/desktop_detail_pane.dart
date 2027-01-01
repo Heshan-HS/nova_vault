@@ -11,10 +11,8 @@ import '../../widgets/strength_bar.dart';
 import '../../widgets/primary_button.dart';
 import '../../services/vault_service.dart';
 import '../../services/totp_service.dart';
-import '../../services/auth_sync_service.dart';
 import '../edit_item_dialog.dart';
 import '../setup_totp_dialog.dart';
-import '../google_sync_dialog.dart';
 import '../import_vault_dialog.dart';
 
 class DesktopDetailPane extends StatelessWidget {
@@ -102,51 +100,31 @@ class DesktopDetailPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (item == null) {
-      final isLoggedIn = AuthSyncService().isLoggedIn;
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              isLoggedIn ? Icons.shield_outlined : Icons.lock_outline_rounded,
+              Icons.shield_outlined,
               size: 56,
               color: theme.muted.withValues(alpha: 0.3),
             ),
             const SizedBox(height: 14),
             Text(
-              isLoggedIn ? 'No Item Selected' : 'Vault Logged Out',
+              'No Item Selected',
               style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: theme.text),
             ),
             const SizedBox(height: 6),
             Text(
-              isLoggedIn
-                  ? 'Select an item from the list or click "+ New item" to add one.'
-                  : 'Sign in with your Google account to decrypt and access your passwords.',
+              'Select an item from the list or click "+ New item" to add one.',
               style: GoogleFonts.inter(fontSize: 13, color: theme.muted),
             ),
             const SizedBox(height: 18),
-            if (isLoggedIn)
-              NovaPrimaryButton(
-                text: 'Add New Item',
-                icon: Icons.add,
-                onPressed: onNewItem,
-              )
-            else
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1B68D6),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
-                ),
-                icon: const Icon(Icons.sync_lock_rounded, size: 16),
-                label: Text(
-                  'Sign in with Google',
-                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                onPressed: () => GoogleSyncDialog.show(context, theme),
-              ),
+            NovaPrimaryButton(
+              text: 'Add New Item',
+              icon: Icons.add,
+              onPressed: onNewItem,
+            )
           ],
         ),
       );
@@ -718,7 +696,7 @@ class DesktopDetailPane extends StatelessWidget {
               Icon(Icons.verified_user_outlined, size: 13, color: theme.accent),
               const SizedBox(width: 6),
               Text(
-                'Zero-knowledge verified · End-to-end encrypted · No breach detected',
+                'Encrypted on this device. Google Drive gets only the encrypted vault',
                 style: GoogleFonts.inter(fontSize: 11, color: theme.muted),
               ),
             ],

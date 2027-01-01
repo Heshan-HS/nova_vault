@@ -392,7 +392,7 @@ class _MobileVaultListState extends State<MobileVaultList>
                           color: NovaTokens.royal700,
                           onRefresh: () async {
                             if (AuthSyncService().isLoggedIn) {
-                              await AuthSyncService().syncWithGoogleDrive(VaultService().items);
+                              await AuthSyncService().syncWithGoogleDrive();
                             }
                           },
                           child: ListView.builder(
@@ -968,9 +968,7 @@ class _EmptyState extends StatelessWidget {
               child: Icon(
                 isSearch
                     ? Icons.search_off_rounded
-                    : isLoggedOut
-                        ? Icons.cloud_off_rounded
-                        : Icons.lock_outline_rounded,
+                    : Icons.lock_outline_rounded,
                 size: 28,
                 color: theme.accent,
               ),
@@ -980,7 +978,7 @@ class _EmptyState extends StatelessWidget {
               isSearch
                   ? 'No results'
                   : isLoggedOut
-                      ? 'Sign in to sync vault'
+                      ? 'No items yet'
                       : 'No items yet',
               style: GoogleFonts.inter(
                 fontSize: 17,
@@ -994,7 +992,7 @@ class _EmptyState extends StatelessWidget {
               isSearch
                   ? 'Try a different search term'
                   : isLoggedOut
-                      ? 'Connect your Google account to sync your encrypted vault across devices.'
+                      ? 'Items you add are encrypted on this phone. Connect Google to sync them too.'
                       : 'Add your first login, card or note',
               style: GoogleFonts.inter(
                 fontSize: 13,

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="novavault_flutter/assets/logo.png" alt="NovaVault Logo" width="96" height="96" />
   <h1>NovaVault</h1>
-  <p><strong>Zero-Knowledge Cross-Platform Password Manager &amp; 2FA Authenticator</strong></p>
+  <p><strong>Encrypted Cross-Platform Password Manager &amp; 2FA Authenticator</strong></p>
   <p>Built by <a href="https://novagenvpn.com">NovaGenSoftware Solutions</a> · Engineered by Heshan Sathyanga</p>
 
   <p>
@@ -23,7 +23,9 @@
 
 ## Key Features
 
-- **Zero-Knowledge Encryption (`AES-256-GCM`)**: Credentials, cards, secure notes, identities, and server secrets are encrypted locally on your device.
+- **Encryption on your device (`AES-256-GCM`)**: Since version 1.1.0, every item is encrypted before it is saved or synced. Versions up to 1.0.3 saved readable text; 1.1.0 encrypts that data when it first opens it and replaces the old file on Google Drive.
+- **Master Password and Recovery Code**: The vault key is locked with your Master Password (`Argon2id`) and with a 24-character recovery code. Neither is stored, and nobody can reset them.
+- **Works without an account**: Items are kept encrypted on the device. Google sign-in is needed only for sync.
 - **Private Google Drive AppData Sync**: Multi-account isolated Google OAuth 2.0 sync stored inside your hidden Google Drive `appDataFolder` — only NovaVault can access its encrypted backup file.
 - **Built-in 2FA Authenticator (TOTP)**: Live 6-digit rotating codes with countdown rings and one-tap copy, stored alongside your logins.
 - **Flexible App Lock & Biometrics**:
@@ -45,6 +47,17 @@ Pre-built installers and APKs are published on the [**Releases**](https://github
 | **Android** | `NovaVault-v1.0.3-Android.apk` | [Download Android APK](https://github.com/Heshan-HS/nova_vault/releases/download/v1.0.3/NovaVault-v1.0.3-Android.apk) |
 
 > **Tip:** Both platforms sync automatically with the same Google account — sign in with Google on Windows and Android to keep your vault in sync.
+
+---
+
+## How the Vault Is Locked
+
+1. A random 256-bit vault key encrypts all items with `AES-256-GCM`.
+2. The vault key is stored only in locked form: once with a key made from the Master Password (`Argon2id`, 32 MiB, 3 passes), and once with a key made from the recovery code (`HKDF-SHA-256`).
+3. Fingerprint and device lock use a key inside the Android Keystore that opens only after the system has checked you. Without an app lock, the vault key is protected by the Android Keystore or by your Windows account.
+4. Google Drive gets the same encrypted file. If the file was changed, or cannot be read, the app stops and overwrites nothing.
+
+**Limits:** malware on an unlocked device can read what you can read. Google sign-in tokens are kept in the app's own storage without extra encryption; they give access to the encrypted file only. Text that an older version saved may remain in unused disk space or in old backups, so change important passwords after you update.
 
 ---
 

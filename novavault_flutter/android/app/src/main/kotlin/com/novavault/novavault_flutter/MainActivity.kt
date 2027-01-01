@@ -69,6 +69,22 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "com.novavault.novavault_flutter/keys"
+        ).setMethodCallHandler { call, result ->
+            val askUser = call.argument<Boolean>("askUser") ?: true
+            try {
+                when (call.method) {
+                    "lock" -> result.success(DeviceKeys.lock(call.argument<ByteArray>("key")!!, askUser))
+                    "unlock" -> result.success(DeviceKeys.unlock(call.argument<String>("box")!!, askUser))
+                    else -> result.notImplemented()
+                }
+            } catch (_: DeviceKeys.Lost) {
+                result.error("KEY_LOST", "The screen lock was changed", null)
+            } catch (e: Exception) {
+                result.error("KEY_ERROR", e.javaClass.simpleName, null)
+            }
+        }
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -122,7 +138,6 @@ class MainActivity : FlutterActivity() {
                                     try {
                                         val reader = BufferedReader(InputStreamReader(client.getInputStream()))
                                         val requestLine = reader.readLine() ?: ""
-                                        Log.i("NovaVaultOAuth", "Request: $requestLine")
 
                                         // Drain headers
                                         var line: String?
@@ -258,7 +273,7 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bm = getSystemService(BiometricManager::class.java)
             val status = bm?.canAuthenticate(
-                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.DEVICE_CREDENTIAL
             )
             return status == BiometricManager.BIOMETRIC_SUCCESS || (km?.isDeviceSecure == true)
@@ -277,7 +292,7 @@ class MainActivity : FlutterActivity() {
                     .setTitle(title)
                     .setSubtitle(subtitle)
                     .setAllowedAuthenticators(
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG or
                             BiometricManager.Authenticators.DEVICE_CREDENTIAL
                     )
                 val prompt = builder.build()

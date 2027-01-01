@@ -29,7 +29,7 @@ class _GoogleSyncDialogState extends State<GoogleSyncDialog> {
     final success = await _authService.startProductionGoogleOAuth();
 
     if (success) {
-      await _authService.syncWithGoogleDrive(VaultService().items);
+      await _authService.syncWithGoogleDrive();
     }
 
     if (mounted) {
@@ -43,7 +43,7 @@ class _GoogleSyncDialogState extends State<GoogleSyncDialog> {
         Navigator.of(context).pop();
         messenger.showSnackBar(
           SnackBar(
-            content: Text('Connected to Google as $email! Google Drive sync active.'),
+            content: Text('Connected as $email. ${_authService.syncStatus}'),
             backgroundColor: const Color(0xFF137333),
           ),
         );
@@ -254,8 +254,8 @@ class _GoogleSyncDialogState extends State<GoogleSyncDialog> {
                           _syncDeviceRow(
                             icon: Icons.cloud_upload_rounded,
                             title: 'Encrypted Cloud Backup',
-                            subtitle: 'File: novavault_vault.enc (${vaultItems.length} items synced)',
-                            isSynced: true,
+                            subtitle: 'File: novavault_vault.enc (${vaultItems.length} items)',
+                            isSynced: _authService.syncStatus.startsWith('Synced'),
                             theme: theme,
                           ),
                           const Divider(height: 16),
@@ -309,13 +309,13 @@ class _GoogleSyncDialogState extends State<GoogleSyncDialog> {
                                 ? null
                                 : () async {
                                     setState(() => _isLoading = true);
-                                    await _authService.syncWithGoogleDrive(VaultService().items);
+                                    await _authService.syncWithGoogleDrive();
                                     if (mounted) {
       setState(() => _isLoading = false);
     }
                                     if (context.mounted) {
                                       ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('Vault synced with Google Drive AppData!')),
+                                        SnackBar(content: Text(_authService.syncStatus)),
                                       );
                                     }
                                   },

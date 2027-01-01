@@ -10,6 +10,7 @@ import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/vault_item.dart';
+import 'vault_crypto.dart';
 import 'vault_service.dart';
 
 class AuthSyncService extends ChangeNotifier {
@@ -41,12 +42,18 @@ class AuthSyncService extends ChangeNotifier {
   HttpServer? _loopbackServer;
   static const _oauthChannel = MethodChannel('com.novavault.novavault_flutter/oauth');
 
+  @visibleForTesting
+  Future<({int statusCode, String body})> Function(
+      String url, String method, Map<String, String> headers, String? body)? httpForTests;
+
   Future<({int statusCode, String body})> _httpRequest(
     String url, {
     String method = 'GET',
     Map<String, String> headers = const {},
     String? body,
   }) async {
+    final fake = httpForTests;
+    if (fake != null) return fake(url, method, headers, body);
     if (Platform.isAndroid) {
       final res = await _oauthChannel.invokeMapMethod<String, dynamic>('nativeHttp', {
         'url': url,
@@ -68,6 +75,8 @@ class AuthSyncService extends ChangeNotifier {
           r = await client.post(uri, headers: headers, body: body).timeout(const Duration(seconds: 15));
         } else if (method == 'PATCH') {
           r = await client.patch(uri, headers: headers, body: body).timeout(const Duration(seconds: 15));
+        } else if (method == 'DELETE') {
+          r = await client.delete(uri, headers: headers).timeout(const Duration(seconds: 15));
         } else {
           r = await client.get(uri, headers: headers).timeout(const Duration(seconds: 15));
         }
@@ -109,7 +118,7 @@ class AuthSyncService extends ChangeNotifier {
       _photoUrl = prefs.getString('nv_photo_url');
       _accessToken = prefs.getString('nv_access_token');
       _refreshToken = prefs.getString('nv_refresh_token');
-      _googleDriveFileId = prefs.getString('nv_drive_file_id');
+      _googleDriveFileId = prefs.getString('nv_drive_file_id_${_userEmail.trim().toLowerCase()}');
       final savedId = prefs.getString('nv_google_client_id');
       _clientId = (savedId != null && savedId.isNotEmpty) ? savedId : defaultClientId;
       final savedSecret = prefs.getString('nv_google_client_secret');
@@ -354,7 +363,7 @@ class AuthSyncService extends ChangeNotifier {
       _googleDriveFileId = prefs.getString('nv_drive_file_id_${_userEmail.trim().toLowerCase()}');
 
       await VaultService().loadForUser(_userEmail);
-      await syncWithGoogleDrive(VaultService().items);
+      await syncWithGoogleDrive();
 
       notifyListeners();
       return true;
@@ -366,10 +375,8 @@ class AuthSyncService extends ChangeNotifier {
     }
   }
 
-  /// Triggers Cloud Sync between PC & Mobile after local changes
-  Future<void> syncNow(List<VaultItem> items) async {
-    await syncWithGoogleDrive(items, pushLocalChanges: true);
-  }
+  /// Sends a local change to Google Drive.
+  Future<void> syncNow() => syncWithGoogleDrive();
 
   /// Helper that adds Authorization header and automatically refreshes on 401
   Future<({int statusCode, String body})> _httpWithAuthRetry(
@@ -429,199 +436,199 @@ class AuthSyncService extends ChangeNotifier {
     return false;
   }
 
-  /// Real Google Drive AppData Sync (2-Way Encrypted Vault Upload & Download)
-  Future<void> syncWithGoogleDrive(
-    List<VaultItem> items, {
-    bool pushLocalChanges = false,
-  }) async {
-    if (_accessToken == null || _accessToken!.isEmpty) {
-      _syncStatus = 'Not signed in';
-      notifyListeners();
-      return;
+  Future<void>? _running;
+  bool _again = false;
+
+  /// Two-way sync. Only the encrypted vault leaves the device. One sync runs at a time, and
+  /// a change made meanwhile starts one more.
+  Future<void> syncWithGoogleDrive() {
+    final running = _running;
+    if (running != null) {
+      _again = true;
+      return running;
     }
+    return _running = _syncUntilDone().whenComplete(() => _running = null);
+  }
+
+  Future<void> _syncUntilDone() async {
+    do {
+      _again = false;
+      await _syncOnce();
+    } while (_again);
+  }
+
+  static const _files = 'https://www.googleapis.com/drive/v3/files';
+  static const _uploads = 'https://www.googleapis.com/upload/drive/v3/files';
+  String _pref(String name) => 'nv_${name}_${_userEmail.trim().toLowerCase()}';
+
+  void _stop(String status) {
+    _syncStatus = status;
+    _isSyncing = false;
+    notifyListeners();
+  }
+
+  Future<void> _syncOnce() async {
+    final vault = VaultService();
+    if (!_isLoggedIn || (_accessToken ?? '').isEmpty) return _stop('Not signed in');
+    if (vault.isLocked) return _stop('Unlock the vault to sync');
+    if (vault.isWaitingForKey) return _stop('Enter the password of this vault to sync');
 
     _isSyncing = true;
-    _syncStatus = 'Syncing with Google Drive AppData...';
+    _syncStatus = 'Syncing with Google Drive...';
     notifyListeners();
-
     try {
-      var workingItems = List<VaultItem>.from(items);
+      final prefs = await SharedPreferences.getInstance();
+      final edits = vault.edits;
 
-      // 1. If local items is empty, try to restore from this user's local cache first
-      if (workingItems.isEmpty && _userEmail.isNotEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        final userKey = 'nv_vault_items_${_userEmail.trim().toLowerCase()}';
-        final localCache = prefs.getString(userKey);
-        if (localCache != null && localCache.isNotEmpty && localCache != '[]') {
-          final List<dynamic> list = jsonDecode(localCache);
-          final restored = list.map((e) => VaultItem.fromJson(e as Map<String, dynamic>)).toList();
-          if (restored.isNotEmpty) {
-            await VaultService().setAllItems(restored, syncToCloud: false);
-            workingItems = restored;
-          }
-        }
+      // 1. Find the backup in the hidden app folder.
+      var fileId = _googleDriveFileId ?? '';
+      if (fileId.isEmpty) {
+        final found = await _httpWithAuthRetry(
+            '$_files?spaces=appDataFolder&q=name=%27novavault_vault.enc%27&fields=files(id,name)');
+        if (found.statusCode != 200) return _stop(_reason(found.statusCode));
+        final files = jsonDecode(found.body)['files'] as List<dynamic>? ?? [];
+        if (files.isNotEmpty) await _rememberFile(files.first['id'] as String);
+        fileId = _googleDriveFileId ?? '';
       }
 
-      // 2. Check if backup file already exists in user's private Google Drive appDataFolder
-      String? fileId = _googleDriveFileId;
-      if (fileId == null || fileId.isEmpty) {
-        final listResponse = await _httpWithAuthRetry(
-          'https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name=%27novavault_vault.enc%27&fields=files(id,name)',
-        );
-
-        if (listResponse.statusCode == 200) {
-          final listData = jsonDecode(listResponse.body);
-          final files = listData['files'] as List<dynamic>?;
-          if (files != null && files.isNotEmpty) {
-            fileId = files.first['id'] as String;
-            _googleDriveFileId = fileId;
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString('nv_drive_file_id_${_userEmail.trim().toLowerCase()}', fileId);
+      // 2. Read what the other devices saved. Nothing is written over a file that could not
+      // be read.
+      List<VaultItem>? theirs;
+      var upload = true;
+      if (fileId.isNotEmpty) {
+        final down = await _httpWithAuthRetry('$_files/$fileId?alt=media');
+        if (down.statusCode == 404) {
+          _googleDriveFileId = null;
+          await prefs.remove(_pref('drive_file_id'));
+          fileId = '';
+        } else if (down.statusCode != 200) {
+          return _stop(_reason(down.statusCode));
+        } else if (_isPlainList(down.body)) {
+          // Versions up to 1.0.3 saved readable text. Take it over once. After that such a
+          // file did not come from this app, so its items are ignored and it is replaced.
+          await prefs.setBool(_pref('drive_has_plain_text'), true);
+          if (!(prefs.getBool(_pref('drive_encrypted')) ?? false) && down.body.isNotEmpty) {
+            theirs = [
+              for (final e in jsonDecode(down.body) as List)
+                VaultItem.fromJson(e as Map<String, dynamic>),
+            ];
+            if (theirs.isEmpty) theirs = null;
           }
-        } else if (listResponse.statusCode == 403) {
-          _isSyncing = false;
-          _syncStatus = 'Google Drive API disabled (403) — enable in Cloud Console';
-          notifyListeners();
-          return;
-        } else if (listResponse.statusCode == 401) {
-          _isSyncing = false;
-          _syncStatus = 'Session expired (401) — please reconnect Google';
-          notifyListeners();
-          return;
-        }
-      }
-
-      // 3. Always download existing Drive backup to pull updates from other devices
-      final hasPending = pushLocalChanges || VaultService().hasPendingSync;
-      if (fileId != null && fileId.isNotEmpty) {
-        final downloadResponse = await _httpWithAuthRetry(
-          'https://www.googleapis.com/drive/v3/files/$fileId?alt=media',
-        );
-        if (downloadResponse.statusCode == 200 &&
-            downloadResponse.body.isNotEmpty &&
-            downloadResponse.body != '[]') {
-          final List<dynamic> downloadedList = jsonDecode(downloadResponse.body);
-          final driveItems = downloadedList
-              .map((e) => VaultItem.fromJson(e as Map<String, dynamic>))
-              .toList();
-
-          if (!hasPending && driveItems.isNotEmpty) {
-            // No unpushed local edits: Drive copy is authoritative!
-            await VaultService().setAllItems(driveItems, syncToCloud: false);
-            await VaultService().markSynced();
-            final prefs = await SharedPreferences.getInstance();
-            if (_userEmail.isNotEmpty) {
-              await prefs.setString(
-                'nv_vault_items_${_userEmail.trim().toLowerCase()}',
-                downloadResponse.body,
-              );
-              await prefs.setString('nv_last_sync', DateTime.now().toIso8601String());
-            }
-            _lastSyncTime = DateTime.now();
-            _syncStatus = 'Synced with Google Drive (${driveItems.length} items)';
-            notifyListeners();
-            return;
-          }
-
-          if (hasPending && driveItems.isNotEmpty) {
-            // Local device has unpushed edits: merge any new items added on other devices
-            final localIds = workingItems.map((i) => i.id).toSet();
-            final deletedIds = VaultService().deletedIds.toSet();
-            final toMerge = driveItems
-                .where((d) => !localIds.contains(d.id) && !deletedIds.contains(d.id))
-                .toList();
-            if (toMerge.isNotEmpty) {
-              workingItems = [...workingItems, ...toMerge];
-              await VaultService().setAllItems(workingItems, syncToCloud: false);
-            }
-          }
-        }
-      }
-
-      final jsonPayload = jsonEncode(workingItems.map((i) => i.toJson()).toList());
-
-      // Only cache under current user's scoped key
-      if (workingItems.isNotEmpty && _userEmail.isNotEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('nv_vault_items_${_userEmail.trim().toLowerCase()}', jsonPayload);
-      }
-
-      if (fileId != null && fileId.isNotEmpty) {
-        // Update existing backup in Google Drive
-        final updateResponse = await _httpWithAuthRetry(
-          'https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media',
-          method: 'PATCH',
-          extraHeaders: {'Content-Type': 'application/json'},
-          body: jsonPayload,
-        );
-        if (updateResponse.statusCode == 200) {
-          await VaultService().markSynced();
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('nv_last_sync', DateTime.now().toIso8601String());
-          _lastSyncTime = DateTime.now();
-          _syncStatus = 'Synced with Google Drive (${workingItems.length} items)';
         } else {
-          _syncStatus = 'Drive update failed (${updateResponse.statusCode})';
-        }
-      } else {
-        // Create new backup file in Google Drive AppData folder
-        final createUri = Uri.parse('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart');
-        final boundary = '-------NovaVaultBoundary${DateTime.now().millisecondsSinceEpoch}';
-        final metadata = jsonEncode({
-          'name': 'novavault_vault.enc',
-          'parents': ['appDataFolder'],
-          'mimeType': 'application/json',
-        });
-
-        final body = StringBuffer()
-          ..write('--$boundary\r\n')
-          ..write('Content-Type: application/json; charset=UTF-8\r\n\r\n')
-          ..write('$metadata\r\n')
-          ..write('--$boundary\r\n')
-          ..write('Content-Type: application/json\r\n\r\n')
-          ..write('$jsonPayload\r\n')
-          ..write('--$boundary--\r\n');
-
-        final createResponse = await _httpWithAuthRetry(
-          createUri.toString(),
-          method: 'POST',
-          extraHeaders: {'Content-Type': 'multipart/related; boundary=$boundary'},
-          body: body.toString(),
-        );
-
-        if (createResponse.statusCode == 200) {
-          final resData = jsonDecode(createResponse.body);
-          _googleDriveFileId = resData['id'];
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('nv_drive_file_id_${_userEmail.trim().toLowerCase()}', _googleDriveFileId!);
-          await prefs.setString('nv_last_sync', DateTime.now().toIso8601String());
-          await VaultService().markSynced();
-          _lastSyncTime = DateTime.now();
-          _syncStatus = 'Synced with Google Drive (${workingItems.length} items)';
-        } else {
-          _syncStatus = 'Drive upload failed (${createResponse.statusCode})';
+          final saved = SealedVault.decode(down.body);
+          if (saved.header.id != vault.header!.id) {
+            vault.waitForKey(saved);
+            return _stop('Enter the password of this vault to sync');
+          }
+          theirs = await vault.openItems(saved);
+          await vault.adoptHeader(saved.header);
+          upload = vault.hasPendingSync || vault.header!.revision > saved.header.revision;
         }
       }
+
+      // 3. Without changes here, the Drive copy is the newest one. Otherwise keep both.
+      var items = List<VaultItem>.from(vault.items);
+      if (theirs != null && edits == vault.edits) {
+        if (!vault.hasPendingSync) {
+          items = theirs;
+          await vault.setAllItems(theirs, syncToCloud: false);
+        } else {
+          final ids = items.map((i) => i.id).toSet();
+          final gone = vault.deletedIds.toSet();
+          final more =
+              theirs.where((t) => !ids.contains(t.id) && !gone.contains(t.id)).toList();
+          if (more.isNotEmpty) {
+            items = [...items, ...more];
+            await vault.setAllItems(items, syncToCloud: false);
+          }
+        }
+      }
+      if (vault.isLocked) return _stop('Unlock the vault to sync');
+
+      // 4. Encrypt here, then send.
+      if (upload) {
+        if (edits != vault.edits) {
+          _again = true;
+          return;
+        }
+        final sealed = (await vault.sealItems(items)).encode();
+        final ({int statusCode, String body}) up;
+        if (fileId.isNotEmpty) {
+          up = await _httpWithAuthRetry('$_uploads/$fileId?uploadType=media',
+              method: 'PATCH', extraHeaders: {'Content-Type': 'application/json'}, body: sealed);
+        } else {
+          final boundary = 'NovaVaultBoundary${DateTime.now().microsecondsSinceEpoch}';
+          final about = jsonEncode({
+            'name': 'novavault_vault.enc',
+            'parents': ['appDataFolder'],
+            'mimeType': 'application/json',
+          });
+          up = await _httpWithAuthRetry(
+            '$_uploads?uploadType=multipart',
+            method: 'POST',
+            extraHeaders: {'Content-Type': 'multipart/related; boundary=$boundary'},
+            body: '--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$about\r\n'
+                '--$boundary\r\nContent-Type: application/json\r\n\r\n$sealed\r\n--$boundary--\r\n',
+          );
+        }
+        if (up.statusCode != 200) return _stop(_reason(up.statusCode));
+        if (fileId.isEmpty) await _rememberFile(jsonDecode(up.body)['id'] as String);
+        await prefs.setBool(_pref('drive_encrypted'), true);
+      }
+      await vault.markSynced(edits);
+
+      // 5. Drive keeps older versions of a file for weeks. Remove the readable ones.
+      final clean = !(prefs.getBool(_pref('drive_has_plain_text')) ?? false) ||
+          await _removeOldVersions();
+      if (clean) await prefs.remove(_pref('drive_has_plain_text'));
+
+      _lastSyncTime = DateTime.now();
+      await prefs.setString('nv_last_sync', _lastSyncTime.toIso8601String());
+      _stop(clean
+          ? 'Synced with Google Drive (${items.length} items)'
+          : 'Synced. Old versions on Drive are still to be removed');
+    } on CannotOpenVault {
+      _stop('The Drive copy was changed by something else. Nothing was overwritten');
+    } on NotAVault catch (e) {
+      _stop(e.reason);
     } catch (e) {
-      _syncStatus = 'Sync error: $e';
-    } finally {
-      _isSyncing = false;
-      notifyListeners();
+      _stop('Could not sync (${e.runtimeType})');
     }
+  }
+
+  bool _isPlainList(String body) => body.trim().isEmpty || body.trimLeft().startsWith('[');
+
+  String _reason(int status) => switch (status) {
+        401 => 'Session expired. Connect Google again',
+        403 => 'Google Drive refused the request (403)',
+        _ => 'Could not reach Google Drive ($status)',
+      };
+
+  Future<void> _rememberFile(String id) async {
+    _googleDriveFileId = id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_pref('drive_file_id'), id);
+  }
+
+  /// True when only the newest, encrypted version is left.
+  Future<bool> _removeOldVersions() async {
+    final url = '$_files/$_googleDriveFileId/revisions';
+    final list = await _httpWithAuthRetry('$url?pageSize=1000&fields=revisions(id,modifiedTime)');
+    if (list.statusCode != 200) return false;
+    final all = (jsonDecode(list.body)['revisions'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>()
+      ..sort((a, b) =>
+          (a['modifiedTime'] as String? ?? '').compareTo(b['modifiedTime'] as String? ?? ''));
+    var ok = all.isNotEmpty;
+    for (final r in all.take(all.length - 1)) {
+      final gone = await _httpWithAuthRetry('$url/${r['id']}', method: 'DELETE');
+      if (gone.statusCode != 204 && gone.statusCode != 200 && gone.statusCode != 404) ok = false;
+    }
+    return ok;
   }
 
   /// Sign out from Google Account
   Future<void> signOut() async {
-    // 1. Safely archive items under user-scoped key before signing out
-    try {
-      if (_userEmail.isNotEmpty) {
-        final prefs = await SharedPreferences.getInstance();
-        final jsonList = VaultService().items.map((e) => e.toJson()).toList();
-        final jsonString = jsonEncode(jsonList);
-        await prefs.setString('nv_vault_items_${_userEmail.trim().toLowerCase()}', jsonString);
-      }
-    } catch (_) {}
-
     _isLoggedIn = false;
     _userEmail = '';
     _displayName = 'My Vault';
@@ -640,12 +647,10 @@ class AuthSyncService extends ChangeNotifier {
       await prefs.remove('nv_access_token');
       await prefs.remove('nv_refresh_token');
       await prefs.remove('nv_drive_file_id');
-      await prefs.remove('nv_vault_items'); // Remove active items on logout
-      await prefs.remove('nv_cloud_sync_cache');
     } catch (_) {}
 
-    // 2. Clear vault in memory so all items disappear on logout!
-    VaultService().clearVault();
+    // The items of the account disappear here. Their encrypted copy stays on this device.
+    await VaultService().leaveAccount();
 
     notifyListeners();
   }

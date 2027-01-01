@@ -5,6 +5,7 @@ import 'tokens/tokens.dart';
 import 'screens/desktop/desktop_layout.dart';
 import 'screens/mobile/mobile_layout.dart';
 import 'screens/unlock_screen.dart';
+import 'screens/recovery_code_screen.dart';
 import 'screens/security_setup_screen.dart';
 import 'screens/add_item_dialog.dart';
 import 'screens/generator_screen.dart';
@@ -16,8 +17,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await VaultService().init();
   await AuthSyncService().init();
-  if (AuthSyncService().isLoggedIn) {
-    AuthSyncService().syncWithGoogleDrive(VaultService().items);
+  if (AuthSyncService().isLoggedIn && !VaultService().isLocked) {
+    AuthSyncService().syncWithGoogleDrive();
   }
   runApp(const NovaVaultApp());
 }
@@ -146,8 +147,14 @@ class _NovaVaultRootState extends State<NovaVaultRoot> {
         if (!_vaultService.securitySetupDone) {
           return const SecuritySetupScreen();
         }
-        if (_vaultService.lockEnabled && _vaultService.isLocked) {
-          return UnlockScreen(onUnlock: () {});
+        if (_vaultService.isLocked || _vaultService.isWaitingForKey) {
+          return UnlockScreen(
+            key: ValueKey(_vaultService.isWaitingForKey),
+            onUnlock: () {},
+          );
+        }
+        if (_vaultService.recoveryCodeToShow != null) {
+          return const RecoveryCodeScreen();
         }
 
         final theme = NovaTheme(isDark: widget.isDark);

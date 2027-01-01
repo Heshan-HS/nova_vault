@@ -32,14 +32,25 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
   }
 
   Future<void> _finishSetup() async {
+    try {
+      await _makeVault();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'The vault could not be made. Nothing was changed. Try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _makeVault() async {
     final vault = VaultService();
     setState(() => _error = null);
 
     if (_mode == 0) {
       final p1 = _pwdController.text.trim();
       final p2 = _confirmController.text.trim();
-      if (p1.length < 4) {
-        setState(() => _error = 'Master password must be at least 4 characters');
+      if (!VaultService.isStrongEnough(p1)) {
+        setState(() => _error =
+            'Use at least ${VaultService.minPasswordLength} characters. A few unrelated words work well');
         return;
       }
       if (p1 != p2) {
@@ -59,6 +70,7 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
           bio = false;
         }
       }
+      setState(() => _busy = true);
       await vault.completeSecuritySetup(
         lockEnabled: true,
         biometricEnabled: bio,
@@ -92,7 +104,8 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canDevice = VaultService().canUseDeviceLock;
+    final vault = VaultService();
+    final canDevice = vault.canUseDeviceLock;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -143,7 +156,9 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Choose how you want to unlock NovaVault. You can change this anytime in Settings.',
+                            vault.hasOldData
+                                ? 'This version encrypts your vault, so it needs a stronger lock than before. Your items stay as they are.'
+                                : 'Choose how you want to unlock NovaVault. You can change this anytime in Settings.',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.inter(
                               fontSize: 12.5,
@@ -167,7 +182,7 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
                               index: 1,
                               icon: Icons.fingerprint_rounded,
                               title: 'Device Lock Only',
-                              subtitle: 'Unlock with phone fingerprint, pattern, or PIN',
+                              subtitle: 'Unlock with phone fingerprint, pattern, or PIN. A new device needs your recovery code',
                             ),
                           ],
                           const SizedBox(height: 10),
@@ -175,7 +190,7 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
                             index: 2,
                             icon: Icons.lock_open_rounded,
                             title: 'No Lock',
-                            subtitle: 'Open vault directly without a lock screen',
+                            subtitle: 'Anyone who can use this device can open the vault',
                           ),
 
                           if (_mode == 0) ...[
@@ -242,7 +257,7 @@ class _SecuritySetupScreenState extends State<SecuritySetupScreen> {
 
                           NovaPrimaryButton(
                             text: _busy
-                                ? 'Verifying...'
+                                ? 'Encrypting...'
                                 : _mode == 2
                                     ? 'Continue without lock'
                                     : 'Save & Continue',

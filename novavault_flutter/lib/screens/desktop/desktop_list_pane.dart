@@ -196,14 +196,14 @@ class DesktopListPane extends StatelessWidget {
                               border: Border.all(color: theme.cardBorder),
                             ),
                             child: Icon(
-                              AuthSyncService().isLoggedIn ? Icons.inbox_outlined : Icons.lock_person_outlined,
+                              Icons.inbox_outlined,
                               size: 28,
                               color: theme.muted,
                             ),
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            AuthSyncService().isLoggedIn ? 'No Items Found' : 'Vault Logged Out',
+                            'No Items Found',
                             style: GoogleFonts.inter(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
@@ -214,7 +214,7 @@ class DesktopListPane extends StatelessWidget {
                           Text(
                             AuthSyncService().isLoggedIn
                                 ? 'No credentials match the current view.'
-                                : 'Sign in with your Google account to sync and access your vault items.',
+                                : 'Items you add are encrypted on this device. Sign in with Google to sync them too.',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.inter(
                               fontSize: 12.5,

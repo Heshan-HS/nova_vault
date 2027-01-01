@@ -25,7 +25,7 @@ class SettingsScreen extends StatelessWidget {
 
   void _showChangeMasterPassword(BuildContext context) {
     final vault = VaultService();
-    final hasExisting = vault.hasMasterPassword;
+    final hasExisting = !vault.canReplacePassword;
     final oldController = TextEditingController();
     final newController = TextEditingController();
     final confirmController = TextEditingController();
@@ -35,7 +35,7 @@ class SettingsScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: theme.isDark ? const Color(0xFF07183E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: theme.cardBorder)),
-        title: Text(hasExisting ? 'Change Master Password' : 'Set Master Password',
+        title: Text(vault.hasMasterPassword ? 'Change Master Password' : 'Set Master Password',
             style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: theme.text)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -84,7 +84,11 @@ class SettingsScreen extends StatelessWidget {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: NovaTokens.royal700),
             onPressed: () async {
-              if (newController.text.trim().isEmpty) return;
+              if (!VaultService.isStrongEnough(newController.text)) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Use at least ${VaultService.minPasswordLength} characters')));
+                return;
+              }
               if (newController.text != confirmController.text) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
                 return;
@@ -246,7 +250,12 @@ class SettingsScreen extends StatelessWidget {
                             if (context.mounted) _showChangeMasterPassword(context);
                           }
                         } else {
-                          await vault.setLockEnabled(true);
+                          final ok = !vault.biometricEnabled ||
+                              await SecurityAuthService.authenticateDevice(
+                                title: 'Enable App Lock',
+                                subtitle: 'Verify your fingerprint, pattern, or PIN',
+                              );
+                          if (ok) await vault.setLockEnabled(true);
                         }
                       },
                     ),
@@ -264,11 +273,25 @@ class SettingsScreen extends StatelessWidget {
                         style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: theme.text),
                       ),
                       subtitle: Text(
-                        vault.hasMasterPassword ? 'Update vault encryption key' : 'Add a master password in addition to device lock',
+                        vault.hasMasterPassword ? 'Your other devices take the new one after they sync' : 'Opens the vault on any device',
                         style: GoogleFonts.inter(fontSize: 12, color: theme.muted),
                       ),
                       trailing: Icon(Icons.chevron_right_rounded, color: theme.muted),
                       onTap: () => _showChangeMasterPassword(context),
+                    ),
+                    Divider(color: theme.cardBorder),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(color: theme.selectedBg, borderRadius: BorderRadius.circular(10)),
+                        child: Icon(Icons.key_rounded, color: theme.accent, size: 20),
+                      ),
+                      title: Text('New Recovery Code', style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: theme.text)),
+                      subtitle: Text('Opens the vault if you forget the password. The old code stops working', style: GoogleFonts.inter(fontSize: 12, color: theme.muted)),
+                      trailing: Icon(Icons.chevron_right_rounded, color: theme.muted),
+                      onTap: () => vault.newRecoveryCode(),
                     ),
                     if (vault.canUseDeviceLock) ...[
                       Divider(color: theme.cardBorder),
@@ -291,6 +314,10 @@ class SettingsScreen extends StatelessWidget {
                               subtitle: 'Verify your fingerprint, pattern, or PIN',
                             );
                             if (ok) await vault.setBiometricEnabled(true);
+                          } else if (!vault.canTurnOffDeviceUnlock) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Set a master password first')),
+                            );
                           } else {
                             await vault.setBiometricEnabled(false);
                           }
@@ -420,7 +447,7 @@ class SettingsScreen extends StatelessWidget {
                                       border: Border.all(color: theme.selectedBorder),
                                     ),
                                     child: Text(
-                                      'v1.0.0',
+                                      'v1.1.0',
                                       style: GoogleFonts.inter(
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
@@ -621,7 +648,7 @@ class SettingsScreen extends StatelessWidget {
                               style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700, color: theme.text),
                             ),
                             Text(
-                              'Version 1.0.0 · Production Release',
+                              'Version 1.1.0',
                               style: GoogleFonts.inter(fontSize: 12, color: theme.muted),
                             ),
                           ],

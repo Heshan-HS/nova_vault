@@ -1,5 +1,5 @@
 #define MyAppName "NovaVault"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "NovaGen Software Solutions"
 #define MyAppURL "https://novagen.local"
 #define MyAppExeName "novavault_flutter.exe"
@@ -19,7 +19,7 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile={#IconFile}
 
 OutputDir=D:\passwrdmanger\dist
-OutputBaseFilename=NovaVault-v1.0.0-Setup
+OutputBaseFilename=NovaVault-v1.1.0-Setup
 SolidCompression=yes
 Compression=lzma2/ultra64
 WizardStyle=modern
