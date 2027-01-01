@@ -31,8 +31,9 @@
 - **Flexible App Lock & Biometrics**:
   - First-launch security onboarding (`Master Password`, `Device Lock Only`, or `No Lock`).
   - Native Android `BiometricPrompt` & `KeyguardManager` support (Fingerprint, Face, Pattern, PIN).
-  - Toggleable in Settings at any time.
-- **Vault Health & Security Audit**: Real-time password strength scoring, weak-password detection, and one-tap strong password/passphrase generator.
+  - Locks by itself after 5 minutes without use. Choose 1 to 60 minutes, or never, in Settings.
+- **Copied secrets are cleared**: What you copy leaves the clipboard after 30 seconds, and stays out of the Windows clipboard history. Android may take a little longer.
+- **Vault Health & Security Audit**: Real-time password strength scoring, weak-password detection, and one-tap strong password generator.
 - **Native Desktop & Mobile UX**: High-density 3-pane desktop workspace on Windows and responsive touch-first mobile interface on Android.
 
 ---

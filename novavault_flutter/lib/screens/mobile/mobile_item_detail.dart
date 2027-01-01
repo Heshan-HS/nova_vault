@@ -7,6 +7,7 @@ import '../../models/vault_item.dart';
 import '../../widgets/item_avatar.dart';
 import '../../widgets/totp_ring.dart';
 import '../../services/vault_service.dart';
+import '../../widgets/copy_secret.dart';
 import '../edit_item_dialog.dart';
 import '../setup_totp_dialog.dart';
 
@@ -53,9 +54,9 @@ class _MobileItemDetailState extends State<MobileItemDetail> {
   void _copy(String fieldKey, String value) {
     if (value.isEmpty) return;
     HapticFeedback.mediumImpact();
-    Clipboard.setData(ClipboardData(text: value));
+    copySecret(context, value);
     setState(() => _copied[fieldKey] = true);
-    _showToast('Copied to clipboard');
+    _showToast('Copied. Clears in 30s');
     Future.delayed(const Duration(milliseconds: 1600), () {
       if (mounted) setState(() => _copied.remove(fieldKey));
     });

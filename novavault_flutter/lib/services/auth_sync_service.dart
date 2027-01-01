@@ -530,6 +530,8 @@ class AuthSyncService extends ChangeNotifier {
         }
       }
 
+      if (vault.isLocked) return _stop('Unlock the vault to sync');
+
       // 3. Without changes here, the Drive copy is the newest one. Otherwise keep both.
       var items = List<VaultItem>.from(vault.items);
       if (theirs != null && edits == vault.edits) {

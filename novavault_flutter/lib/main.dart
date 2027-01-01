@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'tokens/tokens.dart';
@@ -12,6 +15,8 @@ import 'screens/generator_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/vault_service.dart';
 import 'services/auth_sync_service.dart';
+import 'services/auto_lock.dart';
+import 'services/secret_clipboard.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,11 +37,34 @@ class NovaVaultApp extends StatefulWidget {
 
 class _NovaVaultAppState extends State<NovaVaultApp> {
   bool _isDark = false; // Default Light Mode as requested
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
     _loadTheme();
+    AutoLock.instance.start();
+    HardwareKeyboard.instance.addHandler(_keyPressed);
+    _life = AppLifecycleListener(
+      onResume: AutoLock.instance.check,
+      onExitRequested: () async {
+        SecretClipboard.instance.clearNow();
+        return AppExitResponse.exit;
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    HardwareKeyboard.instance.removeHandler(_keyPressed);
+    AutoLock.instance.stop();
+    super.dispose();
+  }
+
+  bool _keyPressed(KeyEvent _) {
+    AutoLock.instance.used();
+    return false;
   }
 
   Future<void> _loadTheme() async {
@@ -65,6 +93,15 @@ class _NovaVaultAppState extends State<NovaVaultApp> {
         textTheme: GoogleFonts.interTextTheme(
           _isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
         ),
+      ),
+      // Above every page and window, so each touch counts.
+      builder: (context, child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => AutoLock.instance.used(),
+        onPointerMove: (_) => AutoLock.instance.used(),
+        onPointerHover: (_) => AutoLock.instance.used(),
+        onPointerSignal: (_) => AutoLock.instance.used(),
+        child: child,
       ),
       home: NovaVaultRoot(
         isDark: _isDark,

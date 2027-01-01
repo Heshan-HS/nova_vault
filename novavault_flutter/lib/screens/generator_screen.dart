@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../tokens/tokens.dart';
+import '../widgets/copy_secret.dart';
 import '../widgets/strength_bar.dart';
 
 class GeneratorScreen extends StatefulWidget {
@@ -48,10 +48,10 @@ class _GeneratorScreenState extends State<GeneratorScreen> {
   }
 
   void _copy() {
-    Clipboard.setData(ClipboardData(text: _password));
+    copySecret(context, _password);
     setState(() => _copied = true);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password copied to clipboard')),
+      const SnackBar(content: Text('Password copied. Clears in 30s')),
     );
     Future.delayed(const Duration(milliseconds: 1200), () {
       if (mounted) setState(() => _copied = false);

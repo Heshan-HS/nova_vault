@@ -10,6 +10,7 @@ import '../../widgets/totp_ring.dart';
 import '../../widgets/strength_bar.dart';
 import '../../widgets/primary_button.dart';
 import '../../services/vault_service.dart';
+import '../../widgets/copy_secret.dart';
 import '../../services/totp_service.dart';
 import '../edit_item_dialog.dart';
 import '../setup_totp_dialog.dart';
@@ -88,10 +89,10 @@ class DesktopDetailPane extends StatelessWidget {
   }
 
   void _copyToClipboard(BuildContext context, String text, String label) {
-    Clipboard.setData(ClipboardData(text: text));
+    copySecret(context, text);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$label copied to clipboard'),
+        content: Text('$label copied. Clears in 30s'),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -531,7 +532,7 @@ class DesktopDetailPane extends StatelessWidget {
                     ),
                     onPressed: () {
                       final code = TotpService.generateTotp(secret: currentItem.totpSecret).replaceAll(' ', '');
-                      Clipboard.setData(ClipboardData(text: code));
+                      copySecret(context, code);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Authenticator code copied. Clears in 30s')),
                       );
@@ -1253,8 +1254,8 @@ class DesktopDetailPane extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: noteItem.notes.isNotEmpty ? noteItem.notes : noteItem.password));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note copied to clipboard')));
+                  copySecret(context, noteItem.notes.isNotEmpty ? noteItem.notes : noteItem.password);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Note copied. Clears in 30s')));
                 },
                 icon: Icon(Icons.copy_rounded, size: 13, color: theme.accent),
                 label: Text('Copy Entire Note', style: GoogleFonts.inter(fontSize: 12, color: theme.accent)),

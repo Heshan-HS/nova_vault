@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../tokens/tokens.dart';
+import 'copy_secret.dart';
 
 class NovaFieldRow extends StatefulWidget {
   final IconData icon;
@@ -36,7 +36,7 @@ class _NovaFieldRowState extends State<NovaFieldRow> {
   bool _copied = false;
 
   void _copy() {
-    Clipboard.setData(ClipboardData(text: widget.value));
+    copySecret(context, widget.value);
     setState(() => _copied = true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

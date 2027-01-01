@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../services/vault_service.dart';
 import '../tokens/tokens.dart';
+import '../widgets/copy_secret.dart';
 import '../widgets/logo_tile.dart';
 import '../widgets/primary_button.dart';
 
@@ -99,9 +99,9 @@ class _RecoveryCodeScreenState extends State<RecoveryCodeScreen> {
                           Align(
                             child: TextButton.icon(
                               onPressed: () {
-                                Clipboard.setData(ClipboardData(text: code));
+                                copySecret(context, code);
                                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                    content: Text('Copied. Keep it somewhere other than this vault')));
+                                    content: Text('Copied for 30 seconds. Keep it somewhere other than this vault')));
                               },
                               icon: const Icon(Icons.copy_rounded, size: 16, color: NovaTokens.accentBlueDark),
                               label: Text('Copy code', style: style(13, NovaTokens.accentBlueDark)),

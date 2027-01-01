@@ -46,6 +46,10 @@
             android:name=".OAuthForegroundService"
             android:foregroundServiceType="shortService"
             android:exported="false" />
+        <service
+            android:name=".SecretClip$ClearJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
         <activity
             android:name=".OAuthWebViewActivity"
             android:exported="false"

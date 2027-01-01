@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../tokens/tokens.dart';
 import '../services/auth_sync_service.dart';
+import '../services/auto_lock.dart';
 import '../services/vault_service.dart';
 import '../services/security_auth_service.dart';
 import 'google_sync_dialog.dart';
@@ -283,6 +284,34 @@ class SettingsScreen extends StatelessWidget {
                         }
                       },
                     ),
+                    if (vault.lockEnabled) ...[
+                      Divider(color: theme.cardBorder),
+                      ListenableBuilder(
+                        listenable: AutoLock.instance,
+                        builder: (context, _) => ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(color: theme.selectedBg, borderRadius: BorderRadius.circular(10)),
+                            child: Icon(Icons.timer_outlined, color: theme.accent, size: 20),
+                          ),
+                          title: Text('Auto-lock', style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: theme.text)),
+                          subtitle: Text('When you have not used NovaVault for this long', style: GoogleFonts.inter(fontSize: 12, color: theme.muted)),
+                          trailing: DropdownButton<int>(
+                            value: AutoLock.instance.minutes,
+                            underline: const SizedBox.shrink(),
+                            dropdownColor: theme.isDark ? NovaTokens.navy900 : Colors.white,
+                            style: GoogleFonts.inter(fontSize: 13, color: theme.text),
+                            items: [
+                              for (final m in AutoLock.choices)
+                                DropdownMenuItem(value: m, child: Text(m == 0 ? 'Never' : (m == 1 ? '1 minute' : '$m minutes'))),
+                            ],
+                            onChanged: (m) => AutoLock.instance.setMinutes(m!),
+                          ),
+                        ),
+                      ),
+                    ],
                     Divider(color: theme.cardBorder),
                     ListTile(
                       contentPadding: EdgeInsets.zero,

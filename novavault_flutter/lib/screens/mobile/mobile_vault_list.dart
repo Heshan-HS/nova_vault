@@ -6,6 +6,7 @@ import '../../models/vault_item.dart';
 import '../../widgets/item_avatar.dart';
 import '../../widgets/vault_health_ring.dart';
 import '../../services/vault_service.dart';
+import '../../widgets/copy_secret.dart';
 import '../../services/auth_sync_service.dart';
 import '../google_sync_dialog.dart';
 
@@ -90,7 +91,7 @@ class _MobileVaultListState extends State<MobileVaultList>
     final text = item.password.isNotEmpty ? item.password : item.username;
     if (text.isEmpty) return;
     HapticFeedback.mediumImpact();
-    Clipboard.setData(ClipboardData(text: text));
+    copySecret(context, text);
     setState(() => _copiedId = item.id);
     _showCopied();
     Future.delayed(const Duration(milliseconds: 1500), () {
@@ -108,7 +109,7 @@ class _MobileVaultListState extends State<MobileVaultList>
                 color: Colors.white, size: 16),
             const SizedBox(width: 8),
             Text(
-              'Password copied to clipboard',
+              'Copied. Clears in 30s',
               style: GoogleFonts.inter(fontSize: 13, color: Colors.white),
             ),
           ],

@@ -85,6 +85,16 @@ class MainActivity : FlutterActivity() {
                 result.error("KEY_ERROR", e.javaClass.simpleName, null)
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "com.novavault.novavault_flutter/clipboard"
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "copy") {
+                SecretClip.copy(this, call.argument<String>("text")!!, call.argument<Int>("keepForMs")!!.toLong())
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
